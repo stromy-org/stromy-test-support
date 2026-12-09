@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # The shared-CI release train sends this one event to the DECLARED canary
+  # only (stromy-org ORG-627), so an idle canary re-runs this caller at its
+  # current main SHA against each new `ci-canary` release. The run executes
+  # the full suite (ci-dedup never reuses on a non-push event) and counts as
+  # canary proof; no other consumer ever receives the event.
+  repository_dispatch:
+    types: [ci-canary-published]
+
+jobs:
+
+  python-ci:
+    # The reusable workflow owns runner selection; caller jobs cannot set runs-on.
+    if: ${{ !github.event.repository.private || vars.CI_MODE_SATELLITE != 'off' }}
+    # ci-dedup (inside the reusable workflow) reads the merged PR behind a push
+    # and that PR's workflow runs. The org default token grants contents+packages
+    # only, so without these the action 403s on every push and silently never
+    # skips — the checks then run twice per change, which is the cost it exists to
+    # remove. A called workflow inherits this job's grant and can only downgrade
+    # it, so it has to be declared here rather than in ci-python.yml.
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+      actions: read
+    uses: stromy-org/stromy-org/.github/workflows/ci-python.yml@ci-stable
+    with:
+      source_package: "src/stromy_test_support"
+    # Forward only the declared read-only pair for private dependencies.
+    secrets:
+      CI_READ_APP_ID: ${{ secrets.CI_READ_APP_ID }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+

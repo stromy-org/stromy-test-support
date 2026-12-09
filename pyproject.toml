@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stromy-test-support"
+version = "0.1.0"
+description = "Pytest plugin: network guard, frozen clock and per-test timeout for every Stromy Python repository"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    # Add your runtime dependencies here.
+]
+
+[project.optional-dependencies]
+
+# PEP 735 dependency-groups — installed by default with `uv sync` (no --extra needed).
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.4",
+    "pyright>=1.1",
+]
+
+
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stromy_test_support"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+# Vendored byte for byte from the control plane; tested and linted at its owner.
+extend-exclude = ["scripts/ci/**", "scripts/ci_trigger_paths.py", ".github/workflow-lint/**"]
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "PERF", "S", "E", "F", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+include = ["src/stromy_test_support"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "unit: Fast, isolated unit tests",
+    "contract: Public API contract stability tests",
+    "integration: End-to-end tests",
+    # Add `requires_<dep>` markers as you add optional-dependency-gated tests.
+]

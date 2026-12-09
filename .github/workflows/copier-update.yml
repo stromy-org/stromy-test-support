@@ -1,0 +1,29 @@
+# Thin caller for the versioned control-plane engine. Keep behavior in stromy-org,
+# and archetype-specific regeneration in scripts/post-copier-update.sh.
+name: Scheduled template sync
+
+on:
+  schedule:
+    - cron: "0 7 * * 2"
+  workflow_dispatch:
+  # stromy-org's daily push-template-sync nudges a satellite that is behind
+  # (ORG-PLAN-358 C5); a repository dispatch needs only contents: write.
+  repository_dispatch:
+    types: [copier-update]
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  copier-update:
+    uses: stromy-org/stromy-org/.github/workflows/copier-update.yml@ci-stable
+    with:
+      template-name: python-library-template
+      engine-ref: ci-stable
+    secrets:
+      CI_APP_ID: ${{ secrets.CI_APP_ID }}
+      CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
