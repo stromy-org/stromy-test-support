@@ -4,23 +4,43 @@ Pytest plugin: network guard, frozen clock and per-test timeout for every Stromy
 
 ## Install
 
-```bash
-uv sync                          # Core deps
-uv sync --extra dev              # Dev tools
+Pin a tag as a git+URL dependency, in the consumer's test group:
+
+```toml
+[dependency-groups]
+dev = ["stromy-test-support"]
+
+[tool.uv.sources]
+stromy-test-support = { git = "https://github.com/stromy-org/stromy-test-support.git", tag = "v0.1.0" }
 ```
 
+The plugin loads from the installed package through the `pytest11` entry point. The
+consumer adds nothing to `conftest.py`.
 
-## Public API
+## What it provides
 
-```python
-from stromy_test_support import ...   # populate __all__ in src/stromy_test_support/__init__.py
-```
+- **Network guard** on every test: a connection or name lookup to a non-loopback address
+  raises `NetworkRefusedError` naming the address, before DNS or transport is reached. Every
+  refusal is recorded, so a test that catches the exception (product code often wraps a
+  provider call in `except Exception`) still ends red. `@pytest.mark.network` lifts the guard.
+- **`frozen_clock` fixture**: `datetime.now`, `date.today` and `time.time` all read one fixed
+  instant (2026-01-15T12:00:00Z), also for classes a module bound with `from datetime import
+  datetime`. `frozen_clock.advance(seconds=...)` moves all three together. `now()` without a
+  timezone is naive UTC.
+- **Per-test timeout** (POSIX, `SIGALRM`): a phase (setup, call, teardown) that outlives its
+  limit is interrupted and the failure names the node id. `--stromy-timeout=SECONDS`, ini
+  `stromy_timeout`, or `@pytest.mark.stromy_timeout(seconds)`; `0` disables; default 120 s.
+
+## Tests of the guards themselves
+
+Hermetic: the clock is injected, a blocked connection is proved against a reserved address
+(192.0.2.1) with recorders in place of the real primitives, and the timeout is proved on a
+child pytest run with a one-second limit.
 
 ## Tests
 
 ```bash
-uv run pytest tests/unit
-uv run pytest tests/contract
+uv run pytest
 ```
 
 ## Releases
