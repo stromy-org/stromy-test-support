@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stromy-test-support"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pytest plugin: network guard, frozen clock and per-test timeout for every Stromy Python repository"
 readme = "README.md"
 requires-python = ">=3.11"

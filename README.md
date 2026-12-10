@@ -23,6 +23,14 @@ consumer adds nothing to `conftest.py`.
   raises `NetworkRefusedError` naming the address, before DNS or transport is reached. Every
   refusal is recorded, so a test that catches the exception (product code often wraps a
   provider call in `except Exception`) still ends red. `@pytest.mark.network` lifts the guard.
+  A repository whose live tiers already carry their own markers (for example `deployed` or
+  `upstream_live`, which its default run deselects) names them in the ini list
+  `stromy_network_markers`; a test carrying one of them is treated like `network`:
+
+  ```toml
+  [tool.pytest.ini_options]
+  stromy_network_markers = ["deployed", "upstream_live"]
+  ```
 - **`frozen_clock` fixture**: `datetime.now`, `date.today` and `time.time` all read one fixed
   instant (2026-01-15T12:00:00Z), also for classes a module bound with `from datetime import
   datetime`. `frozen_clock.advance(seconds=...)` moves all three together. `now()` without a

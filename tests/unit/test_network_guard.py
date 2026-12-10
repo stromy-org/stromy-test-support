@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from stromy_test_support import NetworkGuard, NetworkRefusedError, is_loopback_host
+from stromy_test_support import NetworkGuard, NetworkRefusedError, is_loopback_host, plugin
 
 RESERVED = "192.0.2.1"
 
@@ -234,6 +234,49 @@ def test_unmarked_in_the_same_file_has_the_guard_on():
 """,
     )
     result.assert_outcomes(passed=2)
+
+
+def test_child_a_declared_live_tier_marker_lifts_the_guard_and_an_undeclared_one_does_not(
+    pytester: pytest.Pytester,
+) -> None:
+    # A repository's live tiers (`deployed`, `upstream_live`, ...) already need the network;
+    # `stromy_network_markers` names them so they need no second `network` marker.
+    pytester.makeini(
+        "[pytest]\nmarkers =\n    deployed: live\n    other: not live\nstromy_network_markers =\n    deployed\n"
+    )
+    pytester.makeconftest(
+        "import socket\nREAL_GETADDRINFO = socket.getaddrinfo\nREAL_CONNECT = socket.socket.connect\n"
+    )
+    result = _child_file(
+        pytester,
+        f"""
+import socket
+import pytest
+from conftest import REAL_CONNECT, REAL_GETADDRINFO
+
+CALLS = []
+
+@pytest.mark.deployed
+def test_declared_tier_may_reach_out(monkeypatch):
+    assert socket.getaddrinfo is REAL_GETADDRINFO
+    assert socket.socket.connect is REAL_CONNECT
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: CALLS.append("getaddrinfo"))
+    socket.getaddrinfo("example.invalid", 80)
+    assert CALLS == ["getaddrinfo"]
+
+@pytest.mark.other
+def test_undeclared_marker_still_reaches_out():
+    socket.create_connection(("{RESERVED}", 80))
+""",
+    )
+    result.assert_outcomes(passed=1, failed=1)
+    result.stdout.fnmatch_lines(["*test_undeclared_marker_still_reaches_out*", f"*{RESERVED}*"])
+
+
+def test_network_markers_reads_the_ini(pytester: pytest.Pytester) -> None:
+    pytester.makeini("[pytest]\nstromy_network_markers =\n    deployed\n    upstream_live\n")
+    config = pytester.parseconfig()
+    assert plugin.network_markers(config) == ("network", "deployed", "upstream_live")
 
 
 def _child_file(pytester: pytest.Pytester, test_source: str) -> pytest.RunResult:

@@ -33,6 +33,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help=f"Per-test limit in seconds for setup, call and teardown each (0 disables; default {DEFAULT_LIMIT:g}).",
     )
     parser.addini("stromy_timeout", "Per-test limit in seconds (0 disables).", default=str(DEFAULT_LIMIT))
+    parser.addini(
+        "stromy_network_markers",
+        "Further markers that lift the network guard like `network` (a repository's live tiers, "
+        "such as `deployed` or `upstream_live`, which its default run already deselects).",
+        type="linelist",
+        default=[],
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -65,10 +72,16 @@ def _limit_for(item: pytest.Item) -> float:
     return _configured_limit(item.config)
 
 
+def network_markers(config: pytest.Config) -> tuple[str, ...]:
+    """``network`` and every marker the ini ``stromy_network_markers`` names."""
+    extra: list[str] = config.getini("stromy_network_markers")
+    return ("network", *(name.strip() for name in extra if name.strip()))
+
+
 @pytest.fixture(autouse=True)
 def _stromy_network_guard(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     node = request.node
-    if node.get_closest_marker("network") is not None:
+    if any(node.get_closest_marker(name) is not None for name in network_markers(node.config)):
         yield
         return
     guard = NetworkGuard(node.nodeid)
