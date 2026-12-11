@@ -4,10 +4,10 @@ _commit: v0.9.6
 _src_path: gh:stromy-org/python-library-template
 author_email: ''
 author_name: ''
-ci_adapter: shared
-ci_release: ci-stable
-ci_release_track: channel
-copier_engine_release: ci-stable
+ci_adapter: generated
+ci_release: aa2a210721a0a2dd50cd06bc87535504b71af7f7
+ci_release_track: immutable
+copier_engine_release: aa2a210721a0a2dd50cd06bc87535504b71af7f7
 depends_on_internal_libs: false
 description: 'Pytest plugin: network guard, frozen clock and per-test timeout for
     every Stromy Python repository'
