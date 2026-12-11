@@ -7,6 +7,7 @@ import time
 from datetime import date as bound_date  # bound before the clock freezes
 from datetime import datetime as bound_datetime
 
+import pydantic
 import pytest
 
 from stromy_test_support import FROZEN_INSTANT, FrozenClock
@@ -14,6 +15,12 @@ from stromy_test_support.clock import freeze
 
 # A tuple, not module-level names: the clock rewrites a module attribute that IS the real class.
 REAL = (datetime.datetime, datetime.date, time.time)
+
+
+class _LoadedBeforeTheFreeze(pydantic.BaseModel):
+    """Builds pydantic's schema machinery at import, as a consumer's models do."""
+
+    at: datetime.datetime
 
 
 def test_the_fixed_instant_is_seen_through_all_three_readers(frozen_clock: FrozenClock) -> None:
@@ -53,6 +60,48 @@ def test_the_real_clock_returns_after_the_freeze() -> None:
     assert datetime.date is REAL[1]
     assert time.time is REAL[2]
     assert bound_datetime is REAL[0]  # the rewritten module binding came back too
+
+
+def test_a_pydantic_model_built_after_the_freeze_validates_like_the_real_class(frozen_clock: FrozenClock) -> None:
+    """Regression (ORG-PLAN-816 C14): a model defined while frozen annotates the fake
+    class, and pydantic raised PydanticSchemaGenerationError building its schema."""
+    assert datetime.datetime is not REAL[0]  # the annotation below resolves to the fake
+
+    class Stamp(pydantic.BaseModel):
+        at: datetime.datetime
+        day: datetime.date
+
+    stamp = Stamp(at=datetime.datetime.now(datetime.timezone.utc), day=datetime.date.today())
+    assert stamp.at == FROZEN_INSTANT and stamp.day == REAL[1](2026, 1, 15)
+    parsed = Stamp.model_validate_json('{"at": "2026-01-15T12:00:00Z", "day": "2026-01-15"}')
+    assert parsed == stamp
+    assert type(parsed.at) is REAL[0] and type(parsed.day) is REAL[1]  # real values, not fakes
+    with pytest.raises(pydantic.ValidationError):
+        Stamp.model_validate({"at": "not a time", "day": "2026-01-15"})
+
+
+def test_a_pydantic_first_imported_inside_a_frozen_test_still_builds_the_schema(pytester: pytest.Pytester) -> None:
+    """pydantic keys its type table on the class it sees at import. Imported first under the
+    freeze, that is the fake, so delegating to the real class would fail: the hook must not."""
+    pytester.makepyfile(
+        test_child="""
+import datetime
+import sys
+
+def test_lazy(frozen_clock):
+    assert "pydantic" not in sys.modules
+    import pydantic
+
+    class Stamp(pydantic.BaseModel):
+        at: datetime.datetime
+        day: datetime.date
+
+    stamp = Stamp(at="2026-01-15T12:00:00Z", day="2026-01-15")
+    assert stamp.at == frozen_clock.now(datetime.timezone.utc)
+"""
+    )
+    result = pytester.runpytest_subprocess("-p", "no:asyncio", timeout=60)
+    result.assert_outcomes(passed=1)
 
 
 def test_a_naive_instant_is_refused() -> None:

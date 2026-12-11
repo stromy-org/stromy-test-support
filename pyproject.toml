@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stromy-test-support"
-version = "0.2.0"
+version = "0.2.1"
 description = "Pytest plugin: network guard, frozen clock and per-test timeout for every Stromy Python repository"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +25,8 @@ dev = [
     "pytest-asyncio>=0.23",
     "ruff>=0.4",
     "pyright>=1.1",
+    # Only to prove the frozen clock's pydantic schema hook; never a runtime dependency.
+    "pydantic>=2.7",
 ]
 
 

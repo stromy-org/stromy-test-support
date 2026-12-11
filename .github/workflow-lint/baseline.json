@@ -8,6 +8,35 @@
   "holds": [
     {
       "finding": {
+        "diagnostic_sha256": "cb06ea6a77a40489dabfd1d167be1d673586982897b6c473d28eb8aa1db72df0",
+        "fragment_sha256": "dd580804253877cf4fc1ffe3d1ab05734973c0def714a841eb118bce299ac059",
+        "path": ".github/workflows/ci.yml",
+        "route": [
+          {
+            "Key": "jobs"
+          },
+          {
+            "Key": "python-ci"
+          },
+          {
+            "Key": "steps"
+          },
+          {
+            "Index": 0
+          }
+        ],
+        "rule": "artipacked",
+        "severity": "Medium",
+        "tool": "zizmor"
+      },
+      "count": 1,
+      "owner": "stromy-org/python-library-template",
+      "reason": "Inherited checkout authentication remains for existing release and upgrade paths; this exact finding grants no new scope.",
+      "backlog_ref": "ORG-438",
+      "expires": "2027-01-01T00:00:00Z"
+    },
+    {
+      "finding": {
         "tool": "zizmor",
         "rule": "artipacked",
         "path": ".github/workflows/org-core.yml",

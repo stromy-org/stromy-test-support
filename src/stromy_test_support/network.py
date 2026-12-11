@@ -39,13 +39,20 @@ def _host_text(host: object) -> str:
 
 
 def is_loopback_host(host: object) -> bool:
-    """True only for a loopback or unspecified address, or the name ``localhost``.
+    """True only for a loopback or unspecified address, the name ``localhost``, or no host.
 
     Parsed with :mod:`ipaddress`, never by prefix: ``127.example.invalid`` is a remote
     name, not loopback.
+
+    No host (``None`` or ``""``) is local, deliberately. ``getaddrinfo(None, port)`` asks
+    for this machine's own address (loopback, or the wildcard with ``AI_PASSIVE``) and
+    never sends a DNS query; ``connect(("", port))`` targets the unspecified address,
+    which is this machine. An asyncio server bound with ``host=None`` resolves exactly
+    that, so refusing it would fail a hermetic test that never left the box. This is the
+    rule Stromy's retired guard had.
     """
-    name = _host_text(host).strip().rstrip(".").lower()
-    if name in _LOCAL_HOST_NAMES:
+    name = _host_text(host).strip().rstrip(".").lower()  # None reads as ""
+    if not name or name in _LOCAL_HOST_NAMES:
         return True
     name = name.removeprefix("[").removesuffix("]").split("%", 1)[0]
     try:
