@@ -5,35 +5,61 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # The shared-CI release train sends this one event to the DECLARED canary
-  # only (stromy-org ORG-627), so an idle canary re-runs this caller at its
-  # current main SHA against each new `ci-canary` release. The run executes
-  # the full suite (ci-dedup never reuses on a non-push event) and counts as
-  # canary proof; no other consumer ever receives the event.
-  repository_dispatch:
-    types: [ci-canary-published]
+
+
+# The shared adapter inherits ci-python's caller-scoped group; the generated
+# one runs its checks inline, so it cancels superseded PR runs itself and
+# never cancels a default-branch run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
 
   python-ci:
-    # The reusable workflow owns runner selection; caller jobs cannot set runs-on.
     if: ${{ !github.event.repository.private || vars.CI_MODE_SATELLITE != 'off' }}
-    # ci-dedup (inside the reusable workflow) reads the merged PR behind a push
-    # and that PR's workflow runs. The org default token grants contents+packages
-    # only, so without these the action 403s on every push and silently never
-    # skips — the checks then run twice per change, which is the cost it exists to
-    # remove. A called workflow inherits this job's grant and can only downgrade
-    # it, so it has to be declared here rather than in ci-python.yml.
+    runs-on: ${{ fromJSON((github.event.repository.private && (((github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]') && vars.CI_RUNS_ON_SATELLITE_MAIN) || (github.event_name == 'pull_request' && vars.CI_RUNS_ON_SATELLITE_PR) || vars.CI_RUNS_ON_SATELLITE)) || '"ubuntu-latest"') }}
+    timeout-minutes: 15
     permissions:
       contents: read
-      packages: read
-      pull-requests: read
-      actions: read
-    uses: stromy-org/stromy-org/.github/workflows/ci-python.yml@ci-stable
-    with:
-      source_package: "src/stromy_test_support"
-    # Forward only the declared read-only pair for private dependencies.
-    secrets:
-      CI_READ_APP_ID: ${{ secrets.CI_READ_APP_ID }}
-      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: ${{ !contains(fromJSON((github.event.repository.private && (((github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]') && vars.CI_RUNS_ON_SATELLITE_MAIN) || (github.event_name == 'pull_request' && vars.CI_RUNS_ON_SATELLITE_PR) || vars.CI_RUNS_ON_SATELLITE)) || '"ubuntu-latest"'), 'self-hosted') }}
+      - run: uv python install 3.11
+      - name: Install
+        timeout-minutes: 10
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check
+      - name: Type check
+        run: uv run pyright src/stromy_test_support
+      - name: Unit tests
+        run: |
+          rm -f .unit-junit.xml
+          uv run pytest tests/unit --junitxml=.unit-junit.xml
+          if [ -f .github/test-contract.yml ]; then
+            uv run --no-project --python 3.12 --with pyyaml --with jsonschema python scripts/ci/suite_execution.py --step tests --report .unit-junit.xml --returncode 0
+          fi
+      - name: Contract tests
+        run: |
+          rm -f .contract-junit.xml
+          uv run pytest tests/contract --junitxml=.contract-junit.xml
+          if [ -f .github/test-contract.yml ]; then
+            uv run --no-project --python 3.12 --with pyyaml --with jsonschema python scripts/ci/suite_execution.py --step contract --report .contract-junit.xml --returncode 0
+          fi
+      - name: Integration tests
+        # Every library ships tests/integration. A repo that grows tests there
+        # (a real PostgreSQL through testcontainers, say) runs them here, so an
+        # update to this file never leaves them with nowhere to run. An empty
+        # directory is reported, not collected.
+        run: |
+          if ! find tests/integration -name 'test_*.py' -print -quit 2>/dev/null | grep -q .; then
+            echo "tests/integration holds no tests; nothing to run."
+            exit 0
+          fi
+          uv run pytest tests/integration
+      - run: uv lock --check
+      - run: uv build
 
