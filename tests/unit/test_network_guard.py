@@ -172,7 +172,7 @@ def test_an_ipv6_literal_is_refused_before_transport(guarded: tuple[NetworkGuard
     assert guard.refused == [REMOTE_V6, REMOTE_V6]
 
 
-@pytest.mark.parametrize("family", [socket.AF_INET, socket.AF_INET6])
+@pytest.mark.parametrize("family", [socket.AF_INET, socket.AF_INET6], ids=["ipv4", "ipv6"])
 def test_a_udp_sendto_with_an_address_is_refused_in_both_call_forms(
     guarded: tuple[NetworkGuard, _Recorders], family: socket.AddressFamily
 ) -> None:

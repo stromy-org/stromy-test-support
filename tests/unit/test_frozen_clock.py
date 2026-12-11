@@ -80,6 +80,30 @@ def test_a_pydantic_model_built_after_the_freeze_validates_like_the_real_class(f
         Stamp.model_validate({"at": "not a time", "day": "2026-01-15"})
 
 
+def test_a_pydantic_first_imported_inside_a_frozen_test_still_builds_the_schema(pytester: pytest.Pytester) -> None:
+    """pydantic keys its type table on the class it sees at import. Imported first under the
+    freeze, that is the fake, so delegating to the real class would fail: the hook must not."""
+    pytester.makepyfile(
+        test_child="""
+import datetime
+import sys
+
+def test_lazy(frozen_clock):
+    assert "pydantic" not in sys.modules
+    import pydantic
+
+    class Stamp(pydantic.BaseModel):
+        at: datetime.datetime
+        day: datetime.date
+
+    stamp = Stamp(at="2026-01-15T12:00:00Z", day="2026-01-15")
+    assert stamp.at == frozen_clock.now(datetime.timezone.utc)
+"""
+    )
+    result = pytester.runpytest_subprocess("-p", "no:asyncio", timeout=60)
+    result.assert_outcomes(passed=1)
+
+
 def test_a_naive_instant_is_refused() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         FrozenClock(datetime.datetime(2026, 1, 1))

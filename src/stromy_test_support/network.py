@@ -51,9 +51,7 @@ def is_loopback_host(host: object) -> bool:
     that, so refusing it would fail a hermetic test that never left the box. This is the
     rule Stromy's retired guard had.
     """
-    if host is None:
-        return True
-    name = _host_text(host).strip().rstrip(".").lower()
+    name = _host_text(host).strip().rstrip(".").lower()  # None reads as ""
     if not name or name in _LOCAL_HOST_NAMES:
         return True
     name = name.removeprefix("[").removesuffix("]").split("%", 1)[0]
