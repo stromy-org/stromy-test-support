@@ -69,6 +69,14 @@ class _DateMeta(type):
 
 
 def _make_fakes(clock: FrozenClock) -> tuple[type, type]:
+    # `__get_pydantic_core_schema__`: a pydantic model defined while the clock is frozen
+    # annotates the fake class (its module binding was rewritten), and pydantic cannot
+    # build a schema for an unknown subclass. The hook returns the schema pydantic itself
+    # maps the real class to (`core_schema.datetime_schema()` / `date_schema()`), so the
+    # model validates and serialises exactly as it would unfrozen. It is built directly,
+    # not through `handler.generate_schema(real)`: pydantic keys that lookup on the class
+    # it saw at import, and a pydantic first imported inside a frozen test saw the fake.
+    # Imported lazily, so pydantic stays an optional neighbour, never a dependency.
     class FakeDatetime(_REAL_DATETIME, metaclass=_DatetimeMeta):
         @classmethod
         def now(cls, tz: _dt.tzinfo | None = None) -> Any:  # pyright: ignore[reportIncompatibleMethodOverride]
@@ -82,10 +90,22 @@ def _make_fakes(clock: FrozenClock) -> tuple[type, type]:
         def today(cls) -> Any:
             return clock.now()
 
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+            from pydantic_core import core_schema  # pyright: ignore[reportMissingImports]
+
+            return core_schema.datetime_schema()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
     class FakeDate(_REAL_DATE, metaclass=_DateMeta):
         @classmethod
         def today(cls) -> Any:
             return clock.today()
+
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+            from pydantic_core import core_schema  # pyright: ignore[reportMissingImports]
+
+            return core_schema.date_schema()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
     return FakeDatetime, FakeDate
 

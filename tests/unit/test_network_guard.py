@@ -7,6 +7,7 @@ Reserved addresses (192.0.2.0/24, RFC 5737) and ``.invalid`` names are used, nev
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from typing import Any
 
@@ -15,6 +16,7 @@ import pytest
 from stromy_test_support import NetworkGuard, NetworkRefusedError, is_loopback_host, plugin
 
 RESERVED = "192.0.2.1"
+REMOTE_V6 = "2001:db8::7"  # RFC 3849 documentation prefix
 
 #: Installed in a child run's conftest.py: every real primitive becomes a recorder.
 CHILD_CONFTEST = """
@@ -58,7 +60,12 @@ net.PRIMITIVES["loop_getaddrinfo"] = _loop_recorded
         ("::ffff:192.0.2.1", False),
         ("example.invalid", False),
         ("127.example.invalid", False),  # a prefix is not a parse
-        ("", False),
+        (REMOTE_V6, False),
+        (f"[{REMOTE_V6}]", False),
+        # No host is this machine: getaddrinfo(None) never queries DNS (see is_loopback_host).
+        ("", True),
+        (b"", True),
+        (None, True),
     ],
 )
 def test_is_loopback_host(host: object, expected: bool) -> None:
@@ -129,6 +136,69 @@ def test_loopback_passes_through_to_the_primitive(guarded: tuple[NetworkGuard, _
         sock.close()
     socket.getaddrinfo("localhost", 9)
     assert recorders.calls == ["connect", "getaddrinfo"]
+    assert guard.refused == []
+
+
+# --- the cases Stromy's retired guard covered (ORG-PLAN-816 C17) -----------------------------
+
+
+def test_an_event_loop_lookup_is_refused_before_dns(guarded: tuple[NetworkGuard, _Recorders]) -> None:
+    guard, recorders = guarded
+
+    async def lookup(host: str) -> Any:
+        return await asyncio.get_running_loop().getaddrinfo(host, 443)
+
+    with pytest.raises(NetworkRefusedError, match="example.invalid"):
+        asyncio.run(lookup("example.invalid"))
+    assert recorders.calls == []
+    asyncio.run(lookup("localhost"))  # a loopback lookup still reaches the loop's resolver
+    assert recorders.calls == ["loop_getaddrinfo"]
+    assert guard.refused == ["example.invalid"]
+
+
+def test_an_ipv6_literal_is_refused_before_transport(guarded: tuple[NetworkGuard, _Recorders]) -> None:
+    """A literal address never calls getaddrinfo: connect itself must refuse it."""
+    guard, recorders = guarded
+    sock = socket.socket(socket.AF_INET6)
+    try:
+        with pytest.raises(NetworkRefusedError, match=REMOTE_V6):
+            sock.connect((REMOTE_V6, 443, 0, 0))
+        with pytest.raises(NetworkRefusedError, match=REMOTE_V6):
+            sock.connect_ex((REMOTE_V6, 443, 0, 0))
+        sock.connect(("::1", 9, 0, 0))
+    finally:
+        sock.close()
+    assert recorders.calls == ["connect"]  # only the loopback connect got through
+    assert guard.refused == [REMOTE_V6, REMOTE_V6]
+
+
+@pytest.mark.parametrize("family", [socket.AF_INET, socket.AF_INET6])
+def test_a_udp_sendto_with_an_address_is_refused_in_both_call_forms(
+    guarded: tuple[NetworkGuard, _Recorders], family: socket.AddressFamily
+) -> None:
+    guard, recorders = guarded
+    remote, local = (RESERVED, "127.0.0.1") if family == socket.AF_INET else (REMOTE_V6, "::1")
+    sock = socket.socket(family, socket.SOCK_DGRAM)
+    try:
+        with pytest.raises(NetworkRefusedError, match=remote):
+            sock.sendto(b"\x00", (remote, 53))  # sendto(data, address)
+        with pytest.raises(NetworkRefusedError, match=remote):
+            sock.sendto(b"\x00", 0, (remote, 53))  # sendto(data, flags, address)
+        sock.sendto(b"\x00", (local, 9))
+    finally:
+        sock.close()
+    assert recorders.calls == ["sendto"]
+    assert guard.refused == [remote, remote]
+
+
+@pytest.mark.parametrize("host", [None, ""])
+def test_a_lookup_with_no_host_is_local_and_passes_through(
+    guarded: tuple[NetworkGuard, _Recorders], host: object
+) -> None:
+    """What an asyncio server bound with host=None resolves: this machine, no DNS query."""
+    guard, recorders = guarded
+    socket.getaddrinfo(host, 0, flags=socket.AI_PASSIVE)
+    assert recorders.calls == ["getaddrinfo"]
     assert guard.refused == []
 
 
