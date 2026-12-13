@@ -8,7 +8,7 @@ suites:
     paths: ["tests/unit/**"]
     source_inputs: ["src/**", "pyproject.toml", "uv.lock"]
     required: true
-    minimum_executed: 1
+    minimum_executed: 53
     execution_step: tests
   - id: contract
     owner: stromy-org/stromy-test-support
@@ -17,5 +17,5 @@ suites:
     paths: ["tests/contract/**"]
     source_inputs: ["src/**", "pyproject.toml", "uv.lock"]
     required: true
-    minimum_executed: 1
+    minimum_executed: 2
     execution_step: contract
